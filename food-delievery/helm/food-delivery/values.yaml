@@ -1,0 +1,183 @@
+# Food Delivery Platform - Helm values
+# Override per environment: helm install -f values-prod.yaml
+
+global:
+  namespace: food-delivery
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# Image versioning strategy: use digest or tag; in CI inject tag from commit
+imageVersioning:
+  strategy: tag
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+apiGateway:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/api-gateway
+    tag: ""
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  ingress:
+    enabled: true
+    host: api.food-delivery.example.com
+    tls: true
+
+orderService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/order-service
+    tag: ""
+  resources:
+    requests:
+      cpu: 300m
+      memory: 384Mi
+    limits:
+      cpu: 1500m
+      memory: 768Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+  kafkaLagHPA:
+    enabled: false
+    maxReplicas: 12
+    lagThreshold: 100
+
+paymentService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/payment-service
+    tag: ""
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+
+restaurantService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/restaurant-service
+    tag: ""
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+
+deliveryService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/delivery-service
+    tag: ""
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+
+notificationService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/notification-service
+    tag: ""
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+
+locationService:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: food-delivery/location-service
+    tag: ""
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+
+# Infrastructure - use subcharts or external
+kafka:
+  enabled: true
+  replicaCount: 3
+  persistence:
+    enabled: true
+    size: 50Gi
+  zookeeper:
+    replicaCount: 3
+    persistence:
+      enabled: true
+      size: 10Gi
+  config:
+    defaultReplicationFactor: 3
+    minInsyncReplicas: 2
+    offsetsTopicReplicationFactor: 3
+    transactionStateLogReplicationFactor: 3
+
+postgresql:
+  enabled: true
+  architecture: replication
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
+  readReplicas:
+    replicaCount: 2
+    persistence:
+      enabled: true
+      size: 20Gi
+
+redis:
+  enabled: true
+  architecture: replication
+  master:
+    persistence:
+      enabled: true
+      size: 5Gi
+  replica:
+    replicaCount: 2
+    persistence:
+      enabled: true
+      size: 5Gi
+
+observability:
+  prometheus:
+    enabled: true
+    retention: 15d
+  grafana:
+    enabled: true
+    adminPassword: ""
+  jaeger:
+    enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    enabled: true
+    certManager: true
+    clusterIssuer: letsencrypt-prod

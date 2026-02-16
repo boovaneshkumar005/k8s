@@ -1,0 +1,56 @@
+# Role: read-only access to ConfigMaps/Secrets in same namespace (for app namespace)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: food-delivery-app-role
+  namespace: food-delivery
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    resourceNames: ["api-gateway-config", "api-gateway-secret", "order-service-config", "order-service-secret", "payment-service-config", "payment-service-secret", "restaurant-service-config", "restaurant-service-secret", "delivery-service-config", "delivery-service-secret", "notification-service-config", "notification-service-secret", "location-service-config", "location-service-secret"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+# Role for Prometheus to scrape metrics from services in food-delivery namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prometheus-scrape
+  namespace: food-delivery
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prometheus-observability
+  namespace: food-delivery-observability
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+---
+# Limit cross-namespace: no role in food-delivery-infra for app namespace
+# Apps reach infra via Services (DNS). No pod exec into infra from app namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: food-delivery-infra-readonly
+  namespace: food-delivery-infra
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["endpoints", "services"]
+    verbs: ["get", "list"]

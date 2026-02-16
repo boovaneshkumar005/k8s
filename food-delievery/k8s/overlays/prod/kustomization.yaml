@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: food-delivery
+resources:
+  - ../../base
+  - ../../rbac
+  - ../../network-policies
+  - ../../infra
+  - ../../observability
+  - ../../ingress
+replicas:
+  - name: api-gateway
+    count: 3
+  - name: order-service
+    count: 3
+  - name: payment-service
+    count: 3
+  - name: restaurant-service
+    count: 3
+  - name: delivery-service
+    count: 3
+  - name: notification-service
+    count: 3
+  - name: location-service
+    count: 3
+images:
+  - name: food-delivery/api-gateway
+    newTag: "1.0.0"
+  - name: food-delivery/order-service
+    newTag: "1.0.0"
+  - name: food-delivery/payment-service
+    newTag: "1.0.0"
+  - name: food-delivery/restaurant-service
+    newTag: "1.0.0"
+  - name: food-delivery/delivery-service
+    newTag: "1.0.0"
+  - name: food-delivery/notification-service
+    newTag: "1.0.0"
+  - name: food-delivery/location-service
+    newTag: "1.0.0"
+commonLabels:
+  environment: production

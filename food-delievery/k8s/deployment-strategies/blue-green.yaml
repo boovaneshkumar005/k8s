@@ -1,0 +1,72 @@
+# Blue/Green deployment example for API Gateway
+# Two Deployments: api-gateway-blue (active), api-gateway-green (staging)
+# Switch traffic by changing the Service selector from blue -> green
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway-blue
+  namespace: food-delivery
+  labels:
+    app: api-gateway
+    version: blue
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: api-gateway
+      version: blue
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+        version: blue
+    spec:
+      containers:
+        - name: api-gateway
+          image: food-delivery/api-gateway:1.0.0
+          ports:
+            - containerPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway-green
+  namespace: food-delivery
+  labels:
+    app: api-gateway
+    version: green
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: api-gateway
+      version: green
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+        version: green
+    spec:
+      containers:
+        - name: api-gateway
+          image: food-delivery/api-gateway:1.1.0
+          ports:
+            - containerPort: 8080
+---
+# Service selector: change version from blue to green to switch traffic
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: food-delivery
+spec:
+  selector:
+    app: api-gateway
+    version: blue   # Change to "green" for cutover
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Rollback: set selector back to version: blue
+# CI/CD step: kubectl patch svc api-gateway -p '{"spec":{"selector":{"version":"green"}}}'

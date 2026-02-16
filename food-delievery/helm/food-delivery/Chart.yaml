@@ -1,0 +1,26 @@
+apiVersion: v2
+name: food-delivery
+description: Food Delivery event-driven microservices platform (Kafka-based)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - food-delivery
+  - microservices
+  - kafka
+maintainers:
+  - name: Platform Team
+    email: platform@food-delivery.example.com
+dependencies:
+  - name: kafka
+    version: "26.0.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: kafka.enabled
+  - name: postgresql-ha
+    version: "12.0.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: "18.0.0"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled

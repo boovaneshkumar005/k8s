@@ -1,0 +1,47 @@
+# Production overlay - HA, TLS, higher resources
+imageVersioning:
+  tag: "1.0.0"
+  pullPolicy: Always
+apiGateway:
+  replicaCount: 3
+  autoscaling:
+    minReplicas: 3
+    maxReplicas: 15
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 1Gi
+orderService:
+  replicaCount: 3
+  autoscaling:
+    minReplicas: 3
+    maxReplicas: 12
+  kafkaLagHPA:
+    enabled: true
+    lagThreshold: 100
+kafka:
+  replicaCount: 3
+  persistence:
+    size: 100Gi
+postgresql:
+  primary:
+    persistence:
+      size: 50Gi
+  readReplicas:
+    replicaCount: 2
+    persistence:
+      size: 50Gi
+redis:
+  master:
+    persistence:
+      size: 10Gi
+  replica:
+    replicaCount: 2
+    persistence:
+      size: 10Gi
+observability:
+  prometheus:
+    retention: 30d

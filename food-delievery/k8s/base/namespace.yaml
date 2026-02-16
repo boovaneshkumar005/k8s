@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: food-delivery
+  labels:
+    app.kubernetes.io/name: food-delivery
+    app.kubernetes.io/part-of: food-delivery-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: food-delivery-infra
+  labels:
+    app.kubernetes.io/name: food-delivery-infra
+    app.kubernetes.io/part-of: food-delivery-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: food-delivery-observability
+  labels:
+    app.kubernetes.io/name: food-delivery-observability
+    app.kubernetes.io/part-of: food-delivery-platform

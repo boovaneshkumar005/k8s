@@ -1,0 +1,243 @@
+# Kafka HA - 3 brokers, StatefulSet, PVC per broker
+# Partitioning strategy: orders by orderId hash -> same partition for same order;
+# min.insync.replicas=2 ensures ack when 2 replicas have written.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: food-delivery-infra
+  labels:
+    app: kafka
+spec:
+  serviceName: kafka-brokers
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9092"
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: kafka
+              topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: kafka
+      containers:
+        - name: kafka
+          image: confluentinc/cp-kafka:7.5.0
+          ports:
+            - name: kafka
+              containerPort: 9092
+            - name: kafka-host
+              containerPort: 31090
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: KAFKA_ZOOKEEPER_CONNECT
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_ZOOKEEPER_CONNECT
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://$(POD_NAME).kafka-brokers.food-delivery-infra.svc.cluster.local:9092,PLAINTEXT_HOST://$(HOST_IP):31090"
+            - name: KAFKA_LISTENERS
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_LISTENERS
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_INTER_BROKER_LISTENER_NAME
+            - name: KAFKA_DEFAULT_REPLICATION_FACTOR
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_DEFAULT_REPLICATION_FACTOR
+            - name: KAFKA_MIN_INSYNC_REPLICAS
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_MIN_INSYNC_REPLICAS
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+            - name: KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+            - name: KAFKA_LOG_RETENTION_HOURS
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_LOG_RETENTION_HOURS
+            - name: KAFKA_NUM_PARTITIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: kafka-config
+                  key: KAFKA_NUM_PARTITIONS
+          command:
+            - sh
+            - -c
+            - |
+              # Derive BROKER_ID from pod ordinal (kafka-0 -> 0, kafka-1 -> 1, kafka-2 -> 2)
+              export KAFKA_BROKER_ID=${HOSTNAME##*-}
+              exec /etc/confluent/docker/run
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/kafka/data
+          livenessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-brokers
+  namespace: food-delivery-infra
+  labels:
+    app: kafka
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: 9092
+  selector:
+    app: kafka
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-bootstrap
+  namespace: food-delivery-infra
+  labels:
+    app: kafka
+spec:
+  type: ClusterIP
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: 9092
+  selector:
+    app: kafka
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kafka
+  namespace: food-delivery-infra
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: kafka
+---
+# KafkaTopic CRD would require strimzi; for vanilla K8s we provide a Job to create topics
+# Partitioning strategy doc: orders topic keyed by orderId -> 12 partitions, replication 3
+# Consumer groups: one per service; partition-to-consumer: max consumers = num partitions for ordering
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-create-topics
+  namespace: food-delivery-infra
+  annotations:
+    "helm.sh/hook": post-install
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": hook-succeeded
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-topics
+          image: confluentinc/cp-kafka:7.5.0
+          command:
+            - sh
+            - -c
+            - |
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic orders --partitions 12 --replication-factor 3 --config min.insync.replicas=2
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic payments --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic restaurant-orders --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic deliveries --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic notifications --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+              kafka-topics --bootstrap-server kafka-bootstrap:9092 --create --if-not-exists --topic locations --partitions 6 --replication-factor 3 --config min.insync.replicas=2
+              echo "Topics created"
+          env:
+            - name: KAFKA_BROKER_ID
+              value: "-1"

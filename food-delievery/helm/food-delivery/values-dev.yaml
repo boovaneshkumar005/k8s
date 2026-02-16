@@ -1,0 +1,42 @@
+# Dev overlay - minimal replicas, no TLS
+apiGateway:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+orderService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+paymentService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+restaurantService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+deliveryService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+notificationService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+locationService:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+kafka:
+  replicaCount: 1
+  zookeeper:
+    replicaCount: 1
+postgresql:
+  readReplicas:
+    replicaCount: 0
+redis:
+  replica:
+    replicaCount: 0
+ingress:
+  tls:
+    enabled: false

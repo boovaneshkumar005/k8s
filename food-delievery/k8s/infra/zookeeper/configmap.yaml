@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zookeeper-config
+  namespace: food-delivery-infra
+data:
+  ZOO_TICK_TIME: "2000"
+  ZOO_INIT_LIMIT: "10"
+  ZOO_SYNC_LIMIT: "5"
+  ZOO_MAX_CLIENT_CNXNS: "60"
+  ZOO_STANDALONE_ENABLED: "false"
+  ZOO_4LW_COMMANDS_WHITELIST: "srvr,ruok,stat"
+  ZK_SERVER_HEAP: "1024"

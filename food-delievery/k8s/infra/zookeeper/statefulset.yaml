@@ -1,0 +1,181 @@
+# Zookeeper HA - 3 nodes for Kafka ensemble
+# Each node gets stable identity (zk-0, zk-1, zk-2) and PVC
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: zookeeper
+  namespace: food-delivery-infra
+  labels:
+    app: zookeeper
+spec:
+  serviceName: zookeeper-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: zookeeper
+  template:
+    metadata:
+      labels:
+        app: zookeeper
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: zookeeper
+              topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: zookeeper
+      containers:
+        - name: zookeeper
+          image: confluentinc/cp-zookeeper:7.5.0
+          ports:
+            - name: client
+              containerPort: 2181
+            - name: follower
+              containerPort: 2888
+            - name: election
+              containerPort: 3888
+          env:
+            - name: ZOO_MY_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: ZOO_SERVERS
+              value: "zk-0.zookeeper-headless.food-delivery-infra.svc.cluster.local:2888:3888,zk-1.zookeeper-headless.food-delivery-infra.svc.cluster.local:2888:3888,zk-2.zookeeper-headless.food-delivery-infra.svc.cluster.local:2888:3888"
+            - name: ZOO_TICK_TIME
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_TICK_TIME
+            - name: ZOO_INIT_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_INIT_LIMIT
+            - name: ZOO_SYNC_LIMIT
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_SYNC_LIMIT
+            - name: ZOO_MAX_CLIENT_CNXNS
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_MAX_CLIENT_CNXNS
+            - name: ZOO_STANDALONE_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_STANDALONE_ENABLED
+            - name: ZOO_4LW_COMMANDS_WHITELIST
+              valueFrom:
+                configMapKeyRef:
+                  name: zookeeper-config
+                  key: ZOO_4LW_COMMANDS_WHITELIST
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/zookeeper/data
+            - name: log
+              mountPath: /var/lib/zookeeper/log
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - "echo ruok | nc localhost 2181 | grep imok"
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - "echo ruok | nc localhost 2181 | grep imok"
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 10Gi
+    - metadata:
+        name: log
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zookeeper-headless
+  namespace: food-delivery-infra
+  labels:
+    app: zookeeper
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: client
+      port: 2181
+      targetPort: 2181
+    - name: follower
+      port: 2888
+      targetPort: 2888
+    - name: election
+      port: 3888
+      targetPort: 3888
+  selector:
+    app: zookeeper
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zookeeper
+  namespace: food-delivery-infra
+  labels:
+    app: zookeeper
+spec:
+  type: ClusterIP
+  ports:
+    - name: client
+      port: 2181
+      targetPort: 2181
+  selector:
+    app: zookeeper
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: zookeeper
+  namespace: food-delivery-infra
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: zookeeper

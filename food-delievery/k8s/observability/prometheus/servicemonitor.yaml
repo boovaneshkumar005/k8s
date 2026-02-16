@@ -1,0 +1,21 @@
+# Requires Prometheus Operator (monitoring.coreos.com/v1 ServiceMonitor CRD).
+# Skip this file if not using Prometheus Operator.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: food-delivery-services
+  namespace: food-delivery-observability
+  labels:
+    app: prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: food-delivery-platform
+  namespaceSelector:
+    matchNames:
+      - food-delivery
+      - food-delivery-infra
+  endpoints:
+    - port: http
+      interval: 15s
+      path: /actuator/prometheus
